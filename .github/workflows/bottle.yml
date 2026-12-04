@@ -1,0 +1,120 @@
+name: Bottle macOS CLI
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - Formula/openasr.rb
+      - scripts/pin-bottle.py
+      - .github/workflows/bottle.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bottle:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      needed: ${{ steps.version.outputs.needed }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      FORMULA: quintinshaw/tap/openasr
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Load the exact tap revision
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          tap="$(brew --repository)/Library/Taps/quintinshaw/homebrew-tap"
+          mkdir -p "$(dirname "$tap")"
+          git clone --quiet "$GITHUB_WORKSPACE" "$tap"
+          git -C "$tap" checkout --quiet --detach "$GITHUB_SHA"
+          git -C "$tap" remote set-url origin "https://github.com/$GITHUB_REPOSITORY"
+          if brew command trust >/dev/null 2>&1; then brew trust --formula "$FORMULA"; fi
+      - name: Resolve version and existing bottle
+        id: version
+        run: |
+          set -eu
+          brew info --json=v2 --formula "$FORMULA" > "$RUNNER_TEMP/formula.json"
+          jq -r '.formulae[0] | "version=\(.versions.stable)", "needed=\(.bottle.stable.files.arm64_sequoia == null)"' \
+            "$RUNNER_TEMP/formula.json" >> "$GITHUB_OUTPUT"
+      - name: Bottle the verified upstream archive and test a pour
+        if: steps.version.outputs.needed == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          export OPENASR_HOME="$RUNNER_TEMP/openasr-home" OPENASR_OFFLINE=1
+          brew install --build-bottle "$FORMULA"
+          mkdir dist
+          cd dist
+          brew bottle --json --no-rebuild \
+            --root-url "https://github.com/QuintinShaw/homebrew-tap/releases/download/openasr-v$VERSION" "$FORMULA"
+          mv "openasr--$VERSION.arm64_sequoia.bottle.json" bottle.json
+          local_name="openasr--$VERSION.arm64_sequoia.bottle.tar.gz"
+          brew uninstall --formula "$FORMULA"
+          brew install "./$local_name"
+          brew test "$FORMULA"
+          upstream_archive="$(brew --cache --build-from-source "$FORMULA")"
+          tar -xOzf "$upstream_archive" "openasr-$VERSION-macos-arm64/openasr" > "$RUNNER_TEMP/upstream-cli"
+          cmp "$RUNNER_TEMP/upstream-cli" "$(brew --prefix "$FORMULA")/bin/openasr"
+          "$(brew --prefix "$FORMULA")/bin/openasr" skill | tail -1 | grep -Fx "[openasr:skill] end $VERSION"
+          mv "$local_name" "openasr-$VERSION.arm64_sequoia.bottle.tar.gz"
+          python3 ../scripts/pin-bottle.py ../Formula/openasr.rb bottle.json
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.needed == 'true'
+        with:
+          name: macos-bottle
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.repository == 'QuintinShaw/homebrew-tap' && github.ref == 'refs/heads/main' && needs.bottle.outputs.needed == 'true'
+    needs: bottle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: publish-openasr-bottle
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.bottle.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-bottle
+          path: dist
+      - name: Publish bottle before advertising its checksum
+        run: |
+          set -euo pipefail
+          tag="openasr-v$VERSION"
+          asset="openasr-$VERSION.arm64_sequoia.bottle.tar.gz"
+          grep -Fxq "  version \"$VERSION\"" Formula/openasr.rb
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ]; then
+              gh release upload "$tag" "dist/$asset" dist/bottle.json --clobber
+            fi
+            mkdir published
+            gh release download "$tag" -D published -p bottle.json -p "$asset"
+            python3 scripts/pin-bottle.py Formula/openasr.rb published/bottle.json
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ]; then
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            python3 scripts/pin-bottle.py Formula/openasr.rb dist/bottle.json
+            gh release create "$tag" "dist/$asset" dist/bottle.json --target "$GITHUB_SHA" \
+              --title "OpenASR $VERSION Homebrew bottle" --notes "Prebuilt macOS Apple Silicon CLI for Homebrew."
+          fi
+          if ! git diff --quiet -- Formula/openasr.rb; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add Formula/openasr.rb
+            git commit -m "chore(formula): pin macOS bottle for v$VERSION"
+            git push origin HEAD:main
+          fi
