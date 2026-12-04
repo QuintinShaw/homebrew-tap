@@ -34,6 +34,7 @@ jobs:
           git clone --quiet "$GITHUB_WORKSPACE" "$tap"
           git -C "$tap" checkout --quiet --detach "$GITHUB_SHA"
           git -C "$tap" remote set-url origin "https://github.com/$GITHUB_REPOSITORY"
+          if brew command trust >/dev/null 2>&1; then brew trust --formula "$FORMULA"; fi
       - name: Resolve version and existing bottle
         id: version
         run: |
