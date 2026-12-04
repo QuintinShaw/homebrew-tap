@@ -34,7 +34,6 @@ jobs:
           git clone --quiet "$GITHUB_WORKSPACE" "$tap"
           git -C "$tap" checkout --quiet --detach "$GITHUB_SHA"
           git -C "$tap" remote set-url origin "https://github.com/$GITHUB_REPOSITORY"
-          if brew command trust >/dev/null 2>&1; then brew trust --formula "$FORMULA"; fi
       - name: Resolve version and existing bottle
         id: version
         run: |
@@ -55,16 +54,20 @@ jobs:
           brew bottle --json --no-rebuild \
             --root-url "https://github.com/QuintinShaw/homebrew-tap/releases/download/openasr-v$VERSION" "$FORMULA"
           mv "openasr--$VERSION.arm64_sequoia.bottle.json" bottle.json
-          local_name="openasr--$VERSION.arm64_sequoia.bottle.tar.gz"
-          brew uninstall --formula "$FORMULA"
-          brew install "./$local_name"
-          brew test "$FORMULA"
+          mv "openasr--$VERSION.arm64_sequoia.bottle.tar.gz" "openasr-$VERSION.arm64_sequoia.bottle.tar.gz"
           upstream_archive="$(brew --cache --build-from-source "$FORMULA")"
+          brew uninstall --formula "$FORMULA"
+          tap_formula="$(brew --repository quintinshaw/tap)/Formula/openasr.rb"
+          python3 ../scripts/pin-bottle.py "$tap_formula" bottle.json
+          # Exercise the public install command against the freshly built local asset.
+          sed -i '' "s|root_url \"[^\"]*\"|root_url \"file://$PWD\"|" "$tap_formula"
+          brew install "$FORMULA"
+          prefix="$(brew --prefix "$FORMULA")"
+          jq -e '.poured_from_bottle == true' "$prefix/INSTALL_RECEIPT.json"
+          brew test "$FORMULA"
           tar -xOzf "$upstream_archive" "openasr-$VERSION-macos-arm64/openasr" > "$RUNNER_TEMP/upstream-cli"
           cmp "$RUNNER_TEMP/upstream-cli" "$(brew --prefix "$FORMULA")/bin/openasr"
           "$(brew --prefix "$FORMULA")/bin/openasr" skill | tail -1 | grep -Fx "[openasr:skill] end $VERSION"
-          mv "$local_name" "openasr-$VERSION.arm64_sequoia.bottle.tar.gz"
-          python3 ../scripts/pin-bottle.py ../Formula/openasr.rb bottle.json
       - uses: actions/upload-artifact@v7
         if: steps.version.outputs.needed == 'true'
         with:
