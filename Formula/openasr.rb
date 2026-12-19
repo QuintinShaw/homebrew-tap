@@ -8,10 +8,10 @@ class Openasr < Formula
   license "Apache-2.0"
 
   # BEGIN macOS bottle
-  if version.to_s == "0.2.4"
+  if version.to_s == "0.2.5"
     bottle do
-      root_url "https://github.com/QuintinShaw/homebrew-tap/releases/download/openasr-v0.2.4"
-      sha256 cellar: :any_skip_relocation, arm64_sequoia: "f5c93ee02ccab8e48e261c12cad0993fdba4c95d22ed5f8357b40b13bdcc456b"
+      root_url "https://github.com/QuintinShaw/homebrew-tap/releases/download/openasr-v0.2.5"
+      sha256 cellar: :any_skip_relocation, arm64_sequoia: "920fda0e6927741e24eb93b07d3b3e953cae47c2ce77e69e684e7726e9c3806a"
     end
   end
   # END macOS bottle
