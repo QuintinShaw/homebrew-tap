@@ -4,7 +4,7 @@
 class Openasr < Formula
   desc "Local-first, fail-closed speech-to-text CLI (no cloud, no telemetry)"
   homepage "https://github.com/QuintinShaw/openasr"
-  version "0.2.10"
+  version "0.3.0"
   license "Apache-2.0"
 
   # BEGIN macOS bottle
@@ -19,7 +19,7 @@ class Openasr < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/QuintinShaw/openasr/releases/download/v#{version}/openasr-#{version}-macos-arm64.tar.gz"
-      sha256 "719f1e84aa0cd2d2129797a58081b5eb50b7051b3f50898a151c8e27c9bbc528"
+      sha256 "e301365869a45a36badf4ad92bf3d79820c597282c6ec6e62ee0a6ce3135cb38"
     else
       odie "openasr tap currently ships macOS arm64 (Apple Silicon) only; download an x86_64 build from https://github.com/QuintinShaw/openasr/releases"
     end
@@ -28,10 +28,10 @@ class Openasr < Formula
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/QuintinShaw/openasr/releases/download/v#{version}/openasr-#{version}-linux-arm64.tar.gz"
-      sha256 "6c0533f1fb0cd646b84ffdc9c24b628eb8d77ea3dc33c257eb7414c7cf9bcec1"
+      sha256 "01836b04447251a73b18727a1d36b816dffc24a408a3c58314fdeeb6b51ddc31"
     else
       url "https://github.com/QuintinShaw/openasr/releases/download/v#{version}/openasr-#{version}-linux-x86_64.tar.gz"
-      sha256 "e78d3565a98021c20407c42d08b11ce083556b682a0e24f5621c792df9619908"
+      sha256 "35d5ce5a88bd48c428857d8aa4034880670a1a5c94979b4457fb6ea8188ba648"
     end
   end
 
