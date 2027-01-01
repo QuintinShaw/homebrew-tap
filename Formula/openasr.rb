@@ -38,8 +38,6 @@ class Openasr < Formula
   def install
     bin.install "openasr"
     doc.install "README.md"
-    doc.install "docs/FAQ.md" => "FAQ.md"
-    doc.install "docs/KNOWN_LIMITATIONS.md" => "KNOWN_LIMITATIONS.md"
   end
 
   test do
